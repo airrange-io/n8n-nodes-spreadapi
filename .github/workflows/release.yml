@@ -1,13 +1,20 @@
 # Publishes to npm with a provenance attestation — required for n8n verified
-# community nodes (Creator Portal) since May 2026. Auth uses npm Trusted
-# Publishers (OIDC): configure this repo + workflow on npmjs.com under the
-# package's "Trusted Publishers" settings; no npm token needed.
+# community nodes (Creator Portal) since May 2026.
+#
+# Trigger: push a tag like v0.1.0, or run manually from the Actions tab.
+#
+# Auth (either works, provenance is generated in both cases):
+# - NPM_TOKEN repository secret (npmjs.com → Access Tokens → Automation),
+#   set under Settings → Secrets and variables → Actions
+# - or npm Trusted Publishers (OIDC, no token): configure this repo +
+#   workflow on npmjs.com under the package's "Trusted Publishers" settings
 name: Release
 
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 permissions:
   id-token: write
@@ -31,3 +38,5 @@ jobs:
       - run: npm run lint
 
       - run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

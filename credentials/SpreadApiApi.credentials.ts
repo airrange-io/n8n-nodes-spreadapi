@@ -1,4 +1,8 @@
-import type { ICredentialType, INodeProperties } from 'n8n-workflow';
+import type {
+	ICredentialTestRequest,
+	ICredentialType,
+	INodeProperties,
+} from 'n8n-workflow';
 
 export class SpreadApiApi implements ICredentialType {
 	name = 'spreadApiApi';
@@ -10,8 +14,7 @@ export class SpreadApiApi implements ICredentialType {
 	// One paste-able secret, mirroring the MCP/AI-Connect pattern: the service
 	// URL from the service's Integration panel, with ?token=… for protected
 	// services. Base URL, service ID and token are all derived from it, so
-	// custom deployments work without extra fields. The credential is tested
-	// by the node's credentialTest method (fetches the service briefing).
+	// custom deployments work without extra fields.
 	properties: INodeProperties[] = [
 		{
 			displayName: 'Service URL',
@@ -25,4 +28,16 @@ export class SpreadApiApi implements ICredentialType {
 				'Copy the connection URL from your service\'s Integration panel. For token-protected services it includes ?token=…; for public services the plain URL is enough.',
 		},
 	];
+
+	// Declarative test: normalize whatever service URL was pasted (discovery,
+	// execute, or MCP form) to the discovery endpoint and call it with the
+	// URL's ?token=… — a 2xx validates URL, service and token in one request.
+	test: ICredentialTestRequest = {
+		request: {
+			url: '={{ $credentials.serviceUrl.replace(/[?#].*$/, "").replace(/\\/(?:api\\/v1\\/services|api\\/mcp\\/service)\\//, "/d/").replace(/\\/execute$/, "") }}',
+			qs: {
+				token: '={{ ($credentials.serviceUrl.match(/[?&]token=([^&#]+)/) || ["", ""])[1] }}',
+			},
+		},
+	};
 }

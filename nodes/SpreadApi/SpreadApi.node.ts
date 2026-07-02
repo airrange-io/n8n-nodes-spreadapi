@@ -1,13 +1,10 @@
 import type {
 	FieldType,
-	ICredentialsDecrypted,
-	ICredentialTestFunctions,
 	IDataObject,
 	IExecuteSingleFunctions,
 	IHttpRequestOptions,
 	ILoadOptionsFunctions,
 	IN8nHttpFullResponse,
-	INodeCredentialTestResult,
 	INodeExecutionData,
 	INodeType,
 	INodeTypeDescription,
@@ -234,7 +231,6 @@ export class SpreadApi implements INodeType {
 				name: 'spreadApiApi',
 				// Public services work without a credential (Service Source: Custom)
 				required: false,
-				testedBy: 'spreadApiApiTest',
 			},
 		],
 		requestDefaults: {
@@ -445,49 +441,8 @@ export class SpreadApi implements INodeType {
 	};
 
 	methods = {
-		credentialTest: {
-			/**
-			 * Validates the pasted Service URL end-to-end: URL shape, service
-			 * exists/published, and — when a token is included — that the token
-			 * is accepted.
-			 */
-			async spreadApiApiTest(
-				this: ICredentialTestFunctions,
-				credential: ICredentialsDecrypted,
-			): Promise<INodeCredentialTestResult> {
-				const target = parseServiceUrl((credential.data?.serviceUrl as string) ?? '');
-				if (!target) {
-					return {
-						status: 'Error',
-						message:
-							'Not a valid SpreadAPI service URL — copy it from the service\'s Integration panel',
-					};
-				}
-
-				try {
-					await this.helpers.request({
-						method: 'GET',
-						uri: `${target.baseUrl}/d/${encodeURIComponent(target.serviceId)}`,
-						qs: target.token ? { token: target.token } : {},
-						json: true,
-					});
-				} catch (error) {
-					const statusCode = (error as { statusCode?: number }).statusCode;
-					if (statusCode === 401 || statusCode === 403) {
-						return { status: 'Error', message: 'The token in the URL was rejected' };
-					}
-					if (statusCode === 404) {
-						return { status: 'Error', message: 'Service not found or not published' };
-					}
-					return { status: 'Error', message: `Could not reach the service (${statusCode ?? 'network error'})` };
-				}
-
-				return {
-					status: 'OK',
-					message: target.token ? 'Service reachable, token valid' : 'Service reachable',
-				};
-			},
-		},
+		// The credential test lives declaratively on the credential class
+		// (SpreadApiApi.test) — no helper calls needed here.
 		resourceMapping: {
 			/**
 			 * Build a typed input form from the service's discovery briefing:

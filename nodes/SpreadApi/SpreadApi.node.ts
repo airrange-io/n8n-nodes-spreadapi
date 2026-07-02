@@ -85,7 +85,7 @@ async function resolveServiceTarget(
 	if (!value) {
 		throw new NodeOperationError(context.getNode(), 'Select the service first', {
 			description:
-				'Pick it via From Credential, or choose it By URL / By ID for public services',
+				'Pick it From List (shows the credential\'s service), or choose it By URL / By ID for public services',
 		});
 	}
 
@@ -295,7 +295,11 @@ export class SpreadApi implements INodeType {
 				description: 'The published SpreadAPI service to call',
 				modes: [
 					{
-						displayName: 'From Credential',
+						// n8n's frontend hardcodes the label for mode name 'list'
+						// ("From list") and binds the whole list behavior to that
+						// name — a custom displayName is ignored and renaming the
+						// mode would break the dropdown. Keep the platform label.
+						displayName: 'From List',
 						name: 'list',
 						type: 'list',
 						hint: 'The service your credential\'s URL points at — click to confirm',

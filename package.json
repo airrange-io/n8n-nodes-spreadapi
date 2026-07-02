@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-spreadapi",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "n8n community node for SpreadAPI — run spreadsheet calculations as API calls",
   "keywords": [
     "n8n-community-node-package",

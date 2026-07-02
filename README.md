@@ -46,8 +46,7 @@ Integration panel (n8n section) and paste it into the credential's
 the token; for public services the plain URL works. n8n tests the connection
 when you save the credential.
 
-In the node, pick your service **From List** (it shows the credential's
-service) — the input form then loads automatically. For public services you
+In the node, pick your service via **From Credential** — the input form then loads automatically. For public services you
 can skip the credential and choose the service **By URL** or **By ID**.
 
 ## Things to know

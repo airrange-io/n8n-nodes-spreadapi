@@ -6,6 +6,7 @@ import type {
 	ILoadOptionsFunctions,
 	IN8nHttpFullResponse,
 	INodeExecutionData,
+	INodeListSearchResult,
 	INodeType,
 	INodeTypeDescription,
 	ResourceMapperFields,
@@ -53,58 +54,63 @@ function parseServiceUrl(raw: string): ServiceTarget | null {
 }
 
 /**
- * Resolve which service to call: from the credential's Service URL (default)
- * or from the node's own Custom URL/ID setting.
+ * The credential's Service URL, parsed — or null when no credential is
+ * attached (public services need none).
+ */
+async function getCredentialTarget(
+	context: IExecuteSingleFunctions | ILoadOptionsFunctions,
+): Promise<ServiceTarget | null> {
+	try {
+		const credentials = await context.getCredentials('spreadApiApi');
+		return parseServiceUrl((credentials.serviceUrl as string) ?? '');
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Resolve which service to call from the Service locator. The attached
+ * credential supplies base URL and token whenever it points at the same
+ * service; a URL-mode value may carry its own ?token=… instead.
  */
 async function resolveServiceTarget(
 	context: IExecuteSingleFunctions | ILoadOptionsFunctions,
 	getParam: (name: string, fallback?: unknown) => unknown,
 ): Promise<ServiceTarget> {
-	const source = (getParam('serviceSource', 'credential') as string) ?? 'credential';
-
-	if (source === 'custom') {
-		const locator = getParam('service', { mode: 'url', value: '' }) as {
-			mode: string;
-			value: string;
-		};
-		const value = (locator?.value ?? '').trim();
-		if (!value) {
-			throw new NodeOperationError(context.getNode(), 'Set the custom service URL or ID');
-		}
-		if (locator.mode === 'url') {
-			const target = parseServiceUrl(value);
-			if (!target) {
-				throw new NodeOperationError(context.getNode(), 'Not a valid SpreadAPI service URL', {
-					description:
-						'Paste a service URL like https://spreadapi.io/d/your-service-id (execute and MCP URLs work too)',
-				});
-			}
-			return target;
-		}
-		return { baseUrl: DEFAULT_BASE_URL, serviceId: value };
-	}
-
-	let serviceUrl: string | undefined;
-	try {
-		const credentials = await context.getCredentials('spreadApiApi');
-		serviceUrl = credentials.serviceUrl as string;
-	} catch {
-		// handled below
-	}
-	if (!serviceUrl) {
-		throw new NodeOperationError(context.getNode(), 'No SpreadAPI credential attached', {
+	const locator = getParam('service', { mode: 'list', value: '' }) as {
+		mode: string;
+		value: string;
+	};
+	const value = (locator?.value ?? '').trim();
+	if (!value) {
+		throw new NodeOperationError(context.getNode(), 'Select the service first', {
 			description:
-				'Attach a credential with your service URL — or set "Service Source" to Custom for public services',
+				'Pick it From List (needs the credential), or choose it By URL / By ID for public services',
 		});
 	}
-	const target = parseServiceUrl(serviceUrl);
-	if (!target) {
-		throw new NodeOperationError(
-			context.getNode(),
-			'The credential\'s Service URL is not a valid SpreadAPI service URL',
-		);
+
+	const credentialTarget = await getCredentialTarget(context);
+
+	if (locator.mode === 'url') {
+		const target = parseServiceUrl(value);
+		if (!target) {
+			throw new NodeOperationError(context.getNode(), 'Not a valid SpreadAPI service URL', {
+				description:
+					'Paste a service URL like https://spreadapi.io/d/your-service-id (execute and MCP URLs work too)',
+			});
+		}
+		// URL without its own token: borrow the credential's for the same service
+		if (!target.token && credentialTarget?.serviceId === target.serviceId) {
+			target.token = credentialTarget.token;
+		}
+		return target;
 	}
-	return target;
+
+	// list / id mode — the value is the service ID
+	if (credentialTarget?.serviceId === value) {
+		return credentialTarget;
+	}
+	return { baseUrl: credentialTarget?.baseUrl ?? DEFAULT_BASE_URL, serviceId: value };
 }
 
 async function applyTargetToRequest(
@@ -281,37 +287,23 @@ export class SpreadApi implements INodeType {
 				default: 'calculate',
 			},
 			{
-				displayName: 'Service Source',
-				name: 'serviceSource',
-				type: 'options',
-				noDataExpression: true,
-				options: [
-					{
-						name: 'From Credential',
-						value: 'credential',
-						description: 'Use the service URL stored in the attached SpreadAPI credential',
-					},
-					{
-						name: 'Custom',
-						value: 'custom',
-						description: 'Specify a public service by URL or ID',
-					},
-				],
-				default: 'credential',
-			},
-			{
 				displayName: 'Service',
 				name: 'service',
 				type: 'resourceLocator',
-				default: { mode: 'url', value: '' },
+				default: { mode: 'list', value: '' },
 				required: true,
-				displayOptions: {
-					show: {
-						serviceSource: ['custom'],
-					},
-				},
-				description: 'The public SpreadAPI service to call',
+				description: 'The published SpreadAPI service to call',
 				modes: [
+					{
+						displayName: 'From List',
+						name: 'list',
+						type: 'list',
+						hint: 'Lists the service of the attached credential',
+						typeOptions: {
+							searchListMethod: 'searchServices',
+							searchable: false,
+						},
+					},
 					{
 						displayName: 'By URL',
 						name: 'url',
@@ -381,7 +373,7 @@ export class SpreadApi implements INodeType {
 					},
 				},
 				typeOptions: {
-					loadOptionsDependsOn: ['serviceSource', 'service.value'],
+					loadOptionsDependsOn: ['service.value'],
 					resourceMapper: {
 						resourceMapperMethod: 'getInputFields',
 						mode: 'add',
@@ -443,6 +435,51 @@ export class SpreadApi implements INodeType {
 	methods = {
 		// The credential test lives declaratively on the credential class
 		// (SpreadApiApi.test) — no helper calls needed here.
+		listSearch: {
+			/**
+			 * "From List" service picker. Without an account-wide listing API,
+			 * the list contains exactly the credential's service — the pick is
+			 * what triggers n8n to load the input form (resource mappers only
+			 * fetch after a dependency changes, never on a fresh node).
+			 */
+			async searchServices(this: ILoadOptionsFunctions): Promise<INodeListSearchResult> {
+				const credentialTarget = await getCredentialTarget(this);
+				if (!credentialTarget) {
+					throw new NodeOperationError(
+						this.getNode(),
+						'Attach a SpreadAPI credential to pick from the list',
+						{
+							description:
+								"The credential's Service URL identifies your service — or choose it By URL / By ID instead",
+						},
+					);
+				}
+
+				// The briefing provides the display name; fall back to the ID
+				let name = credentialTarget.serviceId;
+				try {
+					const response = (await this.helpers.httpRequest({
+						method: 'GET',
+						url: `${credentialTarget.baseUrl}/d/${encodeURIComponent(credentialTarget.serviceId)}`,
+						qs: credentialTarget.token ? { token: credentialTarget.token } : {},
+						json: true,
+					})) as { service?: { name?: string } };
+					name = response.service?.name || name;
+				} catch {
+					// Unreachable service still shows up as its ID; execution will surface the real error
+				}
+
+				return {
+					results: [
+						{
+							name,
+							value: credentialTarget.serviceId,
+							url: `${credentialTarget.baseUrl}/d/${encodeURIComponent(credentialTarget.serviceId)}`,
+						},
+					],
+				};
+			},
+		},
 		resourceMapping: {
 			/**
 			 * Build a typed input form from the service's discovery briefing:

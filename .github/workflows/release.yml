@@ -1,0 +1,33 @@
+# Publishes to npm with a provenance attestation — required for n8n verified
+# community nodes (Creator Portal) since May 2026. Auth uses npm Trusted
+# Publishers (OIDC): configure this repo + workflow on npmjs.com under the
+# package's "Trusted Publishers" settings; no npm token needed.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - run: npm run lint
+
+      - run: npm publish --provenance --access public

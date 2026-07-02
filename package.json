@@ -1,0 +1,58 @@
+{
+  "name": "n8n-nodes-spreadapi",
+  "version": "0.1.0",
+  "description": "n8n community node for SpreadAPI — run spreadsheet calculations as API calls",
+  "keywords": [
+    "n8n-community-node-package",
+    "spreadapi",
+    "spreadsheet",
+    "excel",
+    "calculation",
+    "calculator"
+  ],
+  "license": "MIT",
+  "homepage": "https://spreadapi.io",
+  "author": {
+    "name": "SpreadAPI",
+    "email": "stephan@airrange.io"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/airrange-io/n8n-nodes-spreadapi.git"
+  },
+  "engines": {
+    "node": ">=20.15"
+  },
+  "main": "index.js",
+  "scripts": {
+    "build": "tsc && node scripts/build-icons.mjs",
+    "dev": "tsc --watch",
+    "format": "prettier nodes credentials --write",
+    "lint": "eslint nodes credentials package.json",
+    "lintfix": "eslint nodes credentials package.json --fix",
+    "prepublishOnly": "npm run build && npm run lint"
+  },
+  "files": [
+    "dist"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/credentials/SpreadApiApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/SpreadApi/SpreadApi.node.js"
+    ]
+  },
+  "devDependencies": {
+    "@typescript-eslint/parser": "^7.15.0",
+    "eslint": "^8.57.0",
+    "eslint-plugin-n8n-nodes-base": "^1.16.3",
+    "n8n-workflow": "~2.10.0",
+    "prettier": "^3.3.2",
+    "typescript": "^5.5.3"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  }
+}
